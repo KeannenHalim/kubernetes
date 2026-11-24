@@ -1,0 +1,7 @@
+- name: Install Kubernetes components
+  hosts: kubernetes
+  become: true
+
+  roles:
+    - kubeadm
+    

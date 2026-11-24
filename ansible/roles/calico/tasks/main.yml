@@ -1,0 +1,143 @@
+- name: Create Calico manifest directory
+  ansible.builtin.file:
+    path: "{{ calico_manifest_directory }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Download Calico custom resource definitions
+  ansible.builtin.get_url:
+    url: "{{ calico_manifest_url }}/v3_projectcalico_org.yaml"
+    dest: "{{ calico_manifest_directory }}/calico-crds.yaml"
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Download Tigera Operator manifest
+  ansible.builtin.get_url:
+    url: "{{ calico_manifest_url }}/tigera-operator.yaml"
+    dest: "{{ calico_manifest_directory }}/tigera-operator.yaml"
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Create Calico Installation resource manifest
+  ansible.builtin.template:
+    src: installation.yaml.j2
+    dest: "{{ calico_manifest_directory }}/installation.yaml"
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Check whether Calico CRDs are installed
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - get
+      - crd
+      - installations.operator.tigera.io
+  environment:
+    KUBECONFIG: "{{ calico_kubeconfig }}"
+  register: calico_crd_check
+  changed_when: false
+  failed_when: false
+
+- name: Install Calico custom resource definitions
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - apply
+      - --server-side
+      - --field-manager=calico-ansible
+      - -f
+      - "{{ calico_manifest_directory }}/calico-crds.yaml"
+  environment:
+    KUBECONFIG: "{{ calico_kubeconfig }}"
+  register: calico_crds_apply
+  changed_when: >-
+    'created' in calico_crds_apply.stdout or 
+    'configured' in calico_crds_apply.stdout
+  when: calico_crd_check.rc != 0
+
+- name: Wait for Calico Installation CRD to become established
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - wait 
+      - --for=condition=Established 
+      - --timeout=120s
+      - crd/installations.operator.tigera.io
+  environment:
+    KUBECONFIG: "{{ calico_kubeconfig }}"
+  changed_when: false
+
+- name: Check whether Tigera Operator is installed
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - get
+      - deployment
+      - tigera-operator
+      - -n
+      - tigera-operator
+  environment:
+    KUBECONFIG: "{{ calico_kubeconfig }}"
+  register: tigera_operator_check
+  changed_when: false
+  failed_when: false
+
+- name: Install Tigera Operator
+  ansible.builtin.command:
+    argv:
+      - kubectl 
+      - apply 
+      - -f 
+      - "{{ calico_manifest_directory }}/tigera-operator.yaml"
+  environment:
+    KUBECONFIG: "{{ calico_kubeconfig }}"
+  register: calico_operator_apply
+  changed_when: >-
+    'created' in calico_operator_apply.stdout or
+    'configured' in calico_operator_apply.stdout
+  when: tigera_operator_check.rc != 0
+
+- name: Wait for Tigera Operator deployment
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - rollout
+      - status
+      - deployment/tigera-operator
+      - --namespace=tigera-operator
+      - --timeout=180s
+  environment: 
+    KUBECONFIG: "{{ calico_kubeconfig }}"
+  changed_when: false
+
+- name: Apply Calico Installation resource
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - apply
+      - -f
+      - "{{ calico_manifest_directory }}/installation.yaml"
+  environment:
+    KUBECONFIG: "{{ calico_kubeconfig }}"
+  register: calico_installation_apply
+  changed_when: >-
+    'created' in calico_installation_apply.stdout or
+    'configured' in calico_installation_apply.stdout
+
+- name: Wait for control-plane node to become Ready
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - wait
+      - --for=condition=Ready
+      - nodes
+      - --all 
+      - --timeout=300s
+  environment:
+    KUBECONFIG: "{{ calico_kubeconfig }}"
+  changed_when: false

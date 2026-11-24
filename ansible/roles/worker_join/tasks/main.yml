@@ -1,0 +1,74 @@
+- name: Verify exactly one control-plane host is configured
+  ansible.builtin.assert:
+    that:
+      - groups['control_plane'] | length == 1
+      - groups['workers'] | length > 0
+    fail_msg: >-
+      This playbook requires exactly one control-plane host and at least one worker host.
+
+- name: Wait for all existing Kubernetes nodes to become Ready
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - wait
+      - --for=condition=Ready
+      - nodes
+      - --all
+      - --timeout=300s
+  when: inventory_hostname in groups['control_plane']
+  environment:
+    KUBECONFIG: "{{ kubeconfig }}"
+  changed_when: false
+
+- name: Wait for Calico node DaemonSet to become available
+  ansible.builtin.command:
+    argv:
+      - kubectl 
+      - rollout
+      - status
+      - daemonset/calico-node
+      - --namespace=calico-system
+      - --timeout=300s
+  when: inventory_hostname in groups['control_plane']
+  environment:
+    KUBECONFIG: "{{ kubeconfig }}"
+  changed_when: false
+
+- name: Generate a temporary kubeadm join command 
+  ansible.builtin.command:
+    argv:
+      - kubeadm
+      - token
+      - create
+      - --ttl
+      - "{{ kubeadm_join_token_ttl }}"
+      - --print-join-command
+  when: inventory_hostname in groups['control_plane']
+  register: kubeadm_join_command
+  no_log: true
+  changed_when: true
+
+# task on worker nodes
+- name: Join worker node to Kubernetes cluster
+  ansible.builtin.command:
+    argv: >-
+      {{
+        hostvars[groups['control_plane'][0]].kubeadm_join_command.stdout.split()
+        +
+        ['--cri-socket=' ~ containerd_cri_socket]
+      }}
+    creates: /etc/kubernetes/kubelet.conf
+  when: inventory_hostname in groups['workers']
+  register: kubeadm_worker_join
+  no_log: true
+
+- name: Verify kubelet configuration exists
+  ansible.builtin.stat:
+    path: /etc/kubernetes/kubelet.conf
+  register: kubelet_config
+
+- name: Fail if worker has not joined
+  ansible.builtin.assert:
+    that:
+      - kubelet_config.stat.exists
+    fail_msg: "Worker node has not completed kubeadm join."

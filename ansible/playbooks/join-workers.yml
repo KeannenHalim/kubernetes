@@ -1,0 +1,7 @@
+- name: Join Kubernetes worker nodes
+  hosts: kubernetes
+  become: true
+  gather_facts: true
+
+  roles:
+    - worker_join

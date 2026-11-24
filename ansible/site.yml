@@ -1,0 +1,17 @@
+# Stage 1: Prepare all Kubernetes nodes
+- ansible.builtin.import_playbook: playbooks/prepare-nodes.yml
+
+# Stage 2: Install and configure containerd
+- ansible.builtin.import_playbook: playbooks/install-containerd.yml
+
+# Stage 3: Install Kubernetes components
+- ansible.builtin.import_playbook: playbooks/install-kubernetes.yml
+
+# Stage 4: Initialize the control plane
+- ansible.builtin.import_playbook: playbooks/initialize-control-plane.yml
+
+# Stage 5: Install Calico CNI
+- ansible.builtin.import_playbook: playbooks/install-calico.yml
+
+# Stage 6: Join worker nodes
+- ansible.builtin.import_playbook: playbooks/join-workers.yml

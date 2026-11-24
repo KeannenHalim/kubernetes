@@ -1,0 +1,4 @@
+kubernetes_version: "1.37"
+kubernetes_apt_key_url: "https://pkgs.k8s.io/core:/stable:/v{{ kubernetes_version }}/deb/Release.key"
+kubernetes_apt_repository_uri: "https://pkgs.k8s.io/core:/stable:/v{{ kubernetes_version }}/deb/"
+kubernetes_apt_repository_key: "/etc/apt/keyrings/kubernetes-apt-keyring.gpg"

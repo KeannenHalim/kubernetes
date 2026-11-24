@@ -1,0 +1,5 @@
+control_plane_advertise_address: "{{ ansible_facts['default_ipv4']['address'] }}"
+
+containerd_cri_socket: "unix:///run/containerd/containerd.sock"
+
+pod_network_cidr: "10.244.0.0/16"

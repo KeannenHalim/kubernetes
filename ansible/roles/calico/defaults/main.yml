@@ -1,0 +1,9 @@
+calico_version: "v3.33.1"
+
+calico_manifest_url: "https://raw.githubusercontent.com/projectcalico/calico/{{ calico_version }}/manifests"
+
+calico_manifest_directory: /opt/calico
+
+calico_kubeconfig: "/home/{{ ansible_user }}/.kube/config"
+
+calico_pod_network_cidr: "10.244.0.0/16"
